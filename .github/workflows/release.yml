@@ -1,0 +1,77 @@
+name: Build and release
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # The oldest runner, so the program also starts on older distributions.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that tag and Cargo.toml agree
+        if: github.ref_type == 'tag'
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          mkdir dist
+          tar -czf dist/picture2gcode-linux-x86_64.tar.gz LICENSE -C target/${{ matrix.target }}/release picture2gcode
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        run: |
+          mkdir dist
+          cp target/${{ matrix.target }}/release/picture2gcode.exe LICENSE dist/
+          cd dist && 7z a picture2gcode-windows-x86_64.zip picture2gcode.exe LICENSE && rm picture2gcode.exe LICENSE
+      - name: Check that the Windows program starts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Start-Process target/${{ matrix.target }}/release/picture2gcode.exe -PassThru
+          Start-Sleep 10
+          $app.Refresh()
+          if ($app.HasExited -or $app.MainWindowTitle -notlike "Picture2GCode v*") {
+            throw "No main window (title: '$($app.MainWindowTitle)')"
+          }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Picture2GCode $GITHUB_REF_NAME" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

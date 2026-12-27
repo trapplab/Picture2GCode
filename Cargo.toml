@@ -1,0 +1,22 @@
+[package]
+name = "picture2gcode"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Wandelt Bilder in G-Code für Lasergravur um"
+authors = ["Thomas Trapp"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/trapplab/Picture2GCode"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+eframe = "0.38.1"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+rfd = "0.18"
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["eframe"] }
+
+[profile.release]
+strip = true
