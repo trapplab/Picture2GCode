@@ -19,25 +19,17 @@ pub fn write(
 
     let height = raster.height();
     let top = settings.offset_y_mm * settings.pixels_per_mm + height;
-    let power = |level| {
-        let percent = interpolate(settings.intensity, level);
-        (percent * f64::from(settings.max_power) / 100.0).round() as u32
-    };
-    // Dark pixels need the slow end of the range.
-    let slow_to_fast = MinMax {
-        min: settings.speed.max,
-        max: settings.speed.min,
-    };
-    let feed = |level| interpolate(slow_to_fast, level).round() as u32;
-
     let mut words = Words::new(out, settings.pixels_per_mm);
     trace(raster, settings, |step| match step {
         Move::Rapid { x, y } => {
             progress((top - y) as f32 / height as f32);
             words.write("G0", x, y, 0, None)
         }
-        Move::RunUp { x, y, level } => words.write("G1", x, y, 0, Some(feed(level))),
-        Move::Burn { x, y, level } => words.write("G1", x, y, power(level), Some(feed(level))),
+        Move::RunUp { x, y, level } => words.write("G1", x, y, 0, Some(settings.feed(level))),
+        Move::Burn { x, y, level } => {
+            let feed = Some(settings.feed(level));
+            words.write("G1", x, y, settings.power(level), feed)
+        }
     })?;
 
     write!(out, "M5 (Laser off)\nG0X0Y0 (Go home)\n")?;
@@ -69,6 +61,13 @@ fn write_header(
     } else {
         writeln!(out, "(Gray levels: {})", settings.gray_levels)?;
     }
+    writeln!(
+        out,
+        "(Brightness: {}, contrast: {}{})",
+        settings.brightness,
+        settings.contrast,
+        if settings.invert { ", inverted" } else { "" }
+    )?;
     let MinMax { min, max } = settings.intensity;
     let max_power = settings.max_power;
     writeln!(out, "(Intensity: {min} to {max} % of S{max_power})")?;
@@ -86,12 +85,6 @@ fn write_header(
          G90 (Absolute positions)\n\
          M4S0 (Dynamic laser power)\n"
     )
-}
-
-/// The value for a burn level: `min` at 0, `max` at 255.
-fn interpolate(range: MinMax, level: u8) -> f64 {
-    let (min, max) = (f64::from(range.min), f64::from(range.max));
-    min + (max - min) * f64::from(level) / 255.0
 }
 
 /// Writes moves without the words that repeat the previous line. The machine remembers them,

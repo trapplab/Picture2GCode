@@ -1,6 +1,6 @@
 [package]
 name = "picture2gcode"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Converts pictures to G-code for laser engraving"
@@ -11,9 +11,10 @@ repository = "https://github.com/trapplab/Picture2GCode"
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-eframe = "0.38.1"
+eframe = { version = "0.38.1", features = ["persistence"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["eframe"] }

@@ -3,9 +3,15 @@ use std::collections::BTreeMap;
 use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
 use picture2gcode::{
     gcode,
-    raster::{Raster, flatten},
+    picture::{self, Picture},
+    raster::Raster,
     settings::{MinMax, Settings},
+    toolpath,
 };
+
+fn gray(image: GrayImage) -> Picture {
+    Picture::new(DynamicImage::ImageLuma8(image))
+}
 
 fn program(raster: &Raster, settings: &Settings) -> String {
     let mut out = Vec::new();
@@ -14,7 +20,7 @@ fn program(raster: &Raster, settings: &Settings) -> String {
 }
 
 /// The moves without header and footer.
-fn moves(picture: &GrayImage, settings: &Settings) -> String {
+fn moves(picture: &Picture, settings: &Settings) -> String {
     let program = program(&Raster::new(picture, settings).unwrap(), settings);
     let (_, body) = program.split_once("(Dynamic laser power)\n").unwrap();
     body.split_once("M5").unwrap().0.to_owned()
@@ -81,13 +87,13 @@ fn engrave(program: &str, raster: &Raster, settings: &Settings) -> Vec<u32> {
 
 #[test]
 fn engraves_every_pixel_exactly_once_with_its_level() {
-    let motif = flatten(image::open("tests/fixtures/motif.png").unwrap());
+    let motif = Picture::new(picture::read("tests/fixtures/motif.png".as_ref()).unwrap());
     // Lone dots, gaps, dots at both edges and rows far apart.
     let mut dots = GrayImage::from_pixel(60, 8, Luma([255]));
     for (x, y) in [(0, 0), (59, 1), (0, 3), (59, 3), (30, 3), (31, 4), (5, 7)] {
         dots.put_pixel(x, y, Luma([0]));
     }
-    for picture in [&motif, &dots] {
+    for picture in [&motif, &gray(dots)] {
         for (offset, run_up_mm, dithering) in
             [(0, 0, false), (0, 2, false), (1, 2, true), (7, 2, false)]
         {
@@ -130,7 +136,7 @@ fn writes_short_lines_and_starts_rows_at_the_nearer_end() {
         ..small()
     };
     assert_eq!(
-        moves(&picture, &settings),
+        moves(&gray(picture), &settings),
         "G0X5Y3\n\
          G1X7F500\n\
          X8S255\n\
@@ -150,30 +156,105 @@ fn writes_short_lines_and_starts_rows_at_the_nearer_end() {
 
 #[test]
 fn run_up_stops_at_the_origin() {
-    let black = GrayImage::from_pixel(10, 1, Luma([0]));
+    let black = gray(GrayImage::from_pixel(10, 1, Luma([0])));
     assert_eq!(moves(&black, &small()), "G0X0Y1\nG1X10S255F500\nX12S0\n");
 }
 
 #[test]
-fn white_and_transparent_pictures_have_no_moves() {
+fn blank_areas_have_no_moves() {
+    let transparent = RgbaImage::from_pixel(10, 1, Rgba([0, 0, 0, 0]));
+    let transparent = Picture::new(DynamicImage::ImageRgba8(transparent));
+    let white = gray(GrayImage::from_pixel(10, 1, Luma([255])));
+    let black = gray(GrayImage::from_pixel(10, 1, Luma([0])));
     for dithering in [false, true] {
-        let settings = Settings {
-            dithering,
-            ..small()
-        };
-        let white = GrayImage::from_pixel(10, 1, Luma([255]));
-        assert_eq!(moves(&white, &settings), "");
-
-        let transparent = RgbaImage::from_pixel(10, 1, Rgba([0, 0, 0, 0]));
-        let picture = flatten(DynamicImage::ImageRgba8(transparent));
-        assert_eq!(moves(&picture, &settings), "");
+        for (brightness, contrast) in [(0, 0), (-100, -100), (100, 100)] {
+            for (picture, invert) in [
+                (&white, false),
+                (&black, true),
+                (&transparent, false),
+                (&transparent, true),
+            ] {
+                let settings = Settings {
+                    dithering,
+                    brightness,
+                    contrast,
+                    invert,
+                    ..small()
+                };
+                assert_eq!(moves(picture, &settings), "", "{settings:?}");
+            }
+        }
     }
+}
+
+/// The burn level of a plain gray picture.
+fn level(value: u8, settings: Settings) -> u8 {
+    let picture = gray(GrayImage::from_pixel(10, 1, Luma([value])));
+    let settings = Settings {
+        gray_levels: 20,
+        ..settings
+    };
+    let raster = Raster::new(&picture, &settings).unwrap();
+    raster.rows().next().unwrap()[0]
+}
+
+#[test]
+fn brightness_contrast_and_invert_change_the_shades() {
+    let brightness = |brightness| Settings {
+        brightness,
+        ..small()
+    };
+    assert!(level(128, brightness(50)) < level(128, small()));
+    assert!(level(128, brightness(-50)) > level(128, small()));
+
+    let contrast = |contrast| Settings {
+        contrast,
+        ..small()
+    };
+    assert!(level(64, contrast(50)) > level(64, small()));
+    assert!(level(192, contrast(50)) < level(192, small()));
+    assert!(level(64, contrast(-50)) < level(64, small()));
+
+    let inverted = Settings {
+        invert: true,
+        ..small()
+    };
+    assert_eq!(level(255, inverted), 255);
+}
+
+/// The file is stored lying on its side, with the note "turn right" like from a phone.
+#[test]
+fn turns_phone_photos_upright() {
+    let image = picture::read("tests/fixtures/phone.jpg".as_ref()).unwrap();
+    assert_eq!((image.width(), image.height()), (16, 32));
+    let image = image.into_luma8();
+    assert!(image.get_pixel(8, 4).0[0] < 50, "the top is black");
+    assert!(image.get_pixel(8, 28).0[0] > 200, "the bottom is white");
+}
+
+#[test]
+fn estimates_the_time_from_the_speed() {
+    let black = gray(GrayImage::from_pixel(100, 100, Luma([0])));
+    let settings = Settings {
+        width_mm: 100,
+        pixels_per_mm: 1,
+        speed: MinMax {
+            min: 500,
+            max: 1000,
+        },
+        run_up_mm: 0,
+        ..Settings::default()
+    };
+    // 100 rows of 100 mm at 500 mm/min, plus 199 mm between the rows and to the first one.
+    let minutes = toolpath::minutes(&Raster::new(&black, &settings).unwrap(), &settings);
+    assert!((minutes - 20.199).abs() < 0.001, "{minutes}");
 }
 
 #[test]
 fn black_uses_the_full_range_at_every_number_of_gray_levels() {
     let mut picture = GrayImage::from_pixel(10, 1, Luma([255]));
     picture.put_pixel(0, 0, Luma([0]));
+    let picture = gray(picture);
     for gray_levels in 1..=20 {
         let settings = Settings {
             gray_levels,
@@ -193,18 +274,18 @@ fn dithering_keeps_the_brightness() {
         dithering: true,
         ..Settings::default()
     };
-    for gray in [10_u8, 64, 128, 200, 245] {
-        let picture = GrayImage::from_pixel(100, 100, Luma([gray]));
+    for shade in [10_u8, 64, 128, 200, 245] {
+        let picture = gray(GrayImage::from_pixel(100, 100, Luma([shade])));
         let raster = Raster::new(&picture, &settings).unwrap();
         let dots = raster.rows().flatten().filter(|&&level| level == 255);
-        let expected = 10_000.0 * f64::from(255 - gray) / 255.0;
+        let expected = 10_000.0 * f64::from(255 - shade) / 255.0;
         let difference = dots.count() as f64 - expected;
-        assert!(difference.abs() < 100.0, "gray {gray}: {difference}");
+        assert!(difference.abs() < 100.0, "shade {shade}: {difference}");
     }
 }
 
 #[test]
 fn picture_too_flat_for_one_row_is_an_error() {
-    let strip = GrayImage::new(1000, 1);
+    let strip = gray(GrayImage::new(1000, 1));
     assert!(Raster::new(&strip, &Settings::default()).is_err());
 }

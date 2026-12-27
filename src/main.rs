@@ -7,14 +7,14 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title(concat!("Picture2GCode v", env!("CARGO_PKG_VERSION")))
-            .with_inner_size([900.0, 640.0])
-            .with_min_inner_size([740.0, 560.0]),
+            .with_inner_size([940.0, 700.0])
+            .with_min_inner_size([740.0, 400.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
         "picture2gcode",
         options,
-        Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))),
+        Box::new(|cc| Ok(Box::new(App::new(cc)))),
     );
     // The Windows release build has no console, so a failed start would go unnoticed.
     if let Err(error) = &result {

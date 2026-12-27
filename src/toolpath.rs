@@ -1,3 +1,5 @@
+use std::convert::Infallible;
+
 use crate::{raster::Raster, settings::Settings};
 
 /// Positions are in pixels from the machine's origin, so they include the offset.
@@ -10,6 +12,26 @@ pub enum Move {
     RunUp { x: u32, y: u32, level: u8 },
     /// Laser on.
     Burn { x: u32, y: u32, level: u8 },
+}
+
+/// The engraving time without acceleration. How fast the machine crosses gaps is unknown, so
+/// they count with the highest engraving speed.
+pub fn minutes(raster: &Raster, settings: &Settings) -> f64 {
+    let mut from = [0, 0];
+    let mut pixels_per_feed = 0.0;
+    let Ok(()) = trace(raster, settings, |step| {
+        let (to, feed) = match step {
+            Move::Rapid { x, y } => ([x, y], settings.speed.max.max(settings.speed.min)),
+            Move::RunUp { x, y, level } | Move::Burn { x, y, level } => {
+                ([x, y], settings.feed(level))
+            }
+        };
+        let [dx, dy] = [0, 1].map(|axis| f64::from(to[axis].abs_diff(from[axis])));
+        pixels_per_feed += dx.hypot(dy) / f64::from(feed);
+        from = to;
+        Ok::<(), Infallible>(())
+    });
+    pixels_per_feed / f64::from(settings.pixels_per_mm)
 }
 
 /// Visits every move, top row first. Each row starts at the end nearer to the laser; blank

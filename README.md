@@ -8,16 +8,20 @@ Ready-made programs for Windows and Linux (64-bit) are under [Releases](https://
 
 ![Window after the start](/pictures/Window.png)
 
-Choose a picture (JPG or PNG) with **Browse** and adjust the settings. The defaults suit engraving wood.
+Choose a picture (JPG or PNG) with **Browse** and adjust the settings. The lower image shows the result right away. The defaults suit engraving wood. Your settings are remembered for the next start, except brightness and contrast.
 
 - **Dithering:** Shows gray as a pattern of black dots. Use it for materials that hardly show gray levels.
+- **Invert:** Engraves the light areas instead of the dark ones. Use it for materials that turn lighter, such as slate.
+- **Brightness** and **Contrast:** White stays blank and black stays black, only the shades in between change.
 - **Speed:** Dark areas are engraved slowly, light ones fast.
 - **Run-up:** The distance the laser moves before and after each row while it is off. This gives it time to reach its speed, which avoids dark edges. The laser never moves left of X0, so set the X offset to at least the run-up. On the right, leave the same space free.
 - **Full power:** The S value at which the laser runs at 100 %. It must match the grbl setting `$30`.
 
-![Converted picture](/pictures/Converted.png)
+![Picture and toolpath](/pictures/Converted.png)
 
-**Convert** saves the `.ngc` file in the folder of the picture. An existing file with the same name is overwritten. The lower image shows the generated G-code. Light blue lines are moves with the laser off.
+Light blue lines are moves with the laser off. The line at the bottom shows the size and roughly how long the engraving takes. The real time is longer, because the machine also has to speed up and slow down.
+
+**Save G-code** writes the `.ngc` file to the folder of the picture. If the file already exists, the program asks before replacing it.
 
 First result:
 ![Engraved picture](/pictures/Result.jpg)
