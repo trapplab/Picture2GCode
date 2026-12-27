@@ -2,9 +2,7 @@ name: Build and release
 
 on:
   push:
-    branches: [master]
     tags: ["v*"]
-  pull_request:
 
 permissions:
   contents: read
@@ -26,7 +24,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Check that tag and Cargo.toml agree
-        if: github.ref_type == 'tag'
         run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - run: cargo fmt --check
@@ -62,7 +59,6 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     permissions:
