@@ -1,26 +1,26 @@
 # Picture2GCode
-Einfaches grafisches Programm, das Bilder in G-Code umwandelt, um sie mit einem Laserplotter zu gravieren. Der G-Code ist für grbl ab Version 1.1 im Laser Mode ausgelegt.
+A simple graphical program that converts pictures to G-code for engraving them with a laser plotter. The G-code is made for grbl 1.1 or later in laser mode.
 
 ## Download
-Fertige Programme für Windows und Linux (64 Bit) gibt es unter [Releases](https://github.com/trapplab/Picture2GCode/releases/latest). Archiv entpacken und `picture2gcode` starten, eine Installation ist nicht nötig.
+Ready-made programs for Windows and Linux (64-bit) are under [Releases](https://github.com/trapplab/Picture2GCode/releases/latest). Unpack the archive and start `picture2gcode`. No installation is needed.
 
 ## Tutorial
 
-![Oberfläche](/pictures/Oberflaeche.png)
+![Window after the start](/pictures/Window.png)
 
-Mit **Durchsuchen** ein Bild (JPG oder PNG) auswählen und die gewünschten Einstellungen vornehmen. Die Standardwerte passen für Holzgravur.
+Choose a picture (JPG or PNG) with **Browse** and adjust the settings. The defaults suit engraving wood.
 
-- **Geschwindigkeit:** Dunkle Stellen werden langsam graviert, helle schnell.
-- **Volle Leistung:** Der S-Wert, bei dem der Laser mit 100 % arbeitet. Er muss zur grbl-Einstellung `$30` passen.
+- **Speed:** Dark areas are engraved slowly, light ones fast.
+- **Full power:** The S value at which the laser runs at 100 %. It must match the grbl setting `$30`.
 
-![Ergebnis der Umwandlung](/pictures/Konvertiert.png)
+![Converted picture](/pictures/Converted.png)
 
-**Konvertieren** speichert die `.ngc`-Datei im Ordner des Bildes. Eine vorhandene Datei mit gleichem Namen wird überschrieben. Das untere Bild zeigt den erzeugten G-Code. Hellblaue Linien sind Wege, bei denen der Laser ausgeschaltet ist.
+**Convert** saves the `.ngc` file in the folder of the picture. An existing file with the same name is overwritten. The lower image shows the generated G-code. Light blue lines are moves with the laser off.
 
-Erstes Ergebnis:
-![Graviertes Bild](/pictures/Resultat.jpg)
+First result:
+![Engraved picture](/pictures/Result.jpg)
 
-## Selbst bauen
-Mit installiertem [Rust](https://rustup.rs): `cargo build --release`. Das Programm liegt danach in `target/release`.
+## Build it yourself
+With [Rust](https://rustup.rs) installed: `cargo build --release`. The program is then in `target/release`.
 
-Die frühere Python-Version liegt im Branch [`python-legacy`](https://github.com/trapplab/Picture2GCode/tree/python-legacy).
+The earlier Python version is in the branch [`python-legacy`](https://github.com/trapplab/Picture2GCode/tree/python-legacy).

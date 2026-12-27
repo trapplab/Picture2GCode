@@ -69,12 +69,12 @@ impl App {
         let (sender, receiver) = channel();
         Self {
             settings: Settings::default(),
-            file_name: "Datei".to_owned(),
+            file_name: "picture".to_owned(),
             picture: None,
             toolpath: None,
             progress: 0.0,
             busy: false,
-            status: "Bild auswählen, um zu beginnen.".to_owned(),
+            status: "Choose a picture to start.".to_owned(),
             sender,
             receiver,
         }
@@ -92,8 +92,8 @@ impl App {
         let worker_ctx = ctx.clone();
         self.spawn(ctx, move |_| {
             let path = rfd::FileDialog::new()
-                .set_title("Bild öffnen")
-                .add_filter("Bilder", &["jpg", "jpeg", "png"])
+                .set_title("Open picture")
+                .add_filter("Pictures", &["jpg", "jpeg", "png"])
                 .pick_file();
             Event::Opened(path.map(|path| load_picture(&worker_ctx, path)).transpose())
         });
@@ -104,14 +104,14 @@ impl App {
             return;
         };
         let gray = Arc::clone(&picture.gray);
-        // Not `with_extension`: that would cut a name like "foto.klein" at the dot.
+        // Not `with_extension`: that would cut a name like "photo.small" at the dot.
         let path = picture
             .path
             .with_file_name(format!("{}.ngc", self.file_name.trim()));
         let settings = self.settings.clone();
         let worker_ctx = ctx.clone();
         self.progress = 0.0;
-        self.status = "Wird konvertiert …".to_owned();
+        self.status = "Converting …".to_owned();
         self.spawn(ctx, move |report| {
             Event::Converted(convert(&worker_ctx, &gray, &settings, path, report))
         });
@@ -156,14 +156,14 @@ impl App {
                 Event::Converted(Ok(conversion)) => {
                     let [width, height] = conversion.size;
                     self.status = format!(
-                        "{width} × {height} Pixel, gespeichert als {}",
+                        "{width} × {height} pixels, saved as {}",
                         conversion.path.display()
                     );
                     self.toolpath = Some(conversion.toolpath);
                 }
                 Event::Opened(Err(error)) | Event::Converted(Err(error)) => {
                     self.progress = 0.0;
-                    self.status = format!("Fehler: {error:#}");
+                    self.status = format!("Error: {error:#}");
                 }
             }
             self.busy = false;
@@ -172,36 +172,30 @@ impl App {
 
     fn controls(&mut self, ui: &mut Ui) {
         Grid::new("settings").num_columns(3).show(ui, |ui| {
-            ui.label("Bild öffnen");
-            if ui.button("Durchsuchen …").clicked() {
+            ui.label("Picture");
+            if ui.button("Browse …").clicked() {
                 self.browse(ui.ctx());
             }
             ui.end_row();
 
-            let label = ui.label("Dateiname").id;
+            let label = ui.label("File name").id;
             ui.add(TextEdit::singleline(&mut self.file_name).desired_width(200.0))
                 .labelled_by(label);
             ui.label(".ngc");
             ui.end_row();
 
             let settings = &mut self.settings;
-            number_row(ui, "Bildbreite", &mut settings.width_mm, 1..=500, "mm");
+            number_row(ui, "Width", &mut settings.width_mm, 1..=500, "mm");
             number_row(
                 ui,
-                "Auflösung",
+                "Resolution",
                 &mut settings.pixels_per_mm,
                 1..=20,
-                "Pixel/mm",
+                "pixels/mm",
             );
-            number_row(ui, "Graustufen", &mut settings.gray_levels, 1..=20, "");
-            range_row(ui, "Intensität", &mut settings.intensity, 1..=100, "%");
-            range_row(
-                ui,
-                "Geschwindigkeit",
-                &mut settings.speed,
-                1..=10_000,
-                "mm/min",
-            );
+            number_row(ui, "Gray levels", &mut settings.gray_levels, 1..=20, "");
+            range_row(ui, "Intensity", &mut settings.intensity, 1..=100, "%");
+            range_row(ui, "Speed", &mut settings.speed, 1..=10_000, "mm/min");
 
             ui.label("Offset");
             ui.horizontal(|ui| {
@@ -213,7 +207,7 @@ impl App {
 
             number_row(
                 ui,
-                "Volle Leistung",
+                "Full power",
                 &mut settings.max_power,
                 1..=100_000,
                 "S ($30)",
@@ -225,11 +219,11 @@ impl App {
         // A fixed height: a centered layout would otherwise claim the whole window.
         let size = Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-            if ui.button("Schließen").clicked() {
+            if ui.button("Close").clicked() {
                 ui.ctx().send_viewport_cmd(ViewportCommand::Close);
             }
             let ready = self.picture.is_some() && !self.busy && !self.file_name.trim().is_empty();
-            if ui.add_enabled(ready, Button::new("Konvertieren")).clicked() {
+            if ui.add_enabled(ready, Button::new("Convert")).clicked() {
                 self.convert(ui.ctx());
             }
             ui.add(ProgressBar::new(self.progress).show_percentage());
@@ -255,8 +249,8 @@ impl eframe::App for App {
             let height = (ui.available_height() - ui.spacing().item_spacing.y) / 2.0;
             let size = Vec2::new(ui.available_width(), height);
             let thumbnail = self.picture.as_ref().map(|picture| &picture.thumbnail);
-            preview_box(ui, size, thumbnail, "Bild");
-            preview_box(ui, size, self.toolpath.as_ref(), "G-Code");
+            preview_box(ui, size, thumbnail, "Picture");
+            preview_box(ui, size, self.toolpath.as_ref(), "G-code");
         });
     }
 }
@@ -311,9 +305,9 @@ fn preview_box(ui: &mut Ui, size: Vec2, texture: Option<&TextureHandle>, title: 
 fn load_picture(ctx: &Context, path: PathBuf) -> Result<Picture> {
     let image = ImageReader::open(&path)
         .and_then(ImageReader::with_guessed_format)
-        .with_context(|| format!("{} kann nicht gelesen werden", path.display()))?
+        .with_context(|| format!("Cannot read {}", path.display()))?
         .decode()
-        .with_context(|| format!("{} ist kein lesbares Bild", path.display()))?;
+        .with_context(|| format!("{} is not a readable picture", path.display()))?;
     let thumbnail = image.thumbnail(THUMBNAIL_SIDE, THUMBNAIL_SIDE).into_rgba8();
     let size = [thumbnail.width() as usize, thumbnail.height() as usize];
     let thumbnail = ColorImage::from_rgba_unmultiplied(size, &thumbnail);
@@ -333,7 +327,7 @@ fn convert(
 ) -> Result<Conversion> {
     let raster = Raster::new(picture, settings)?;
     save(&path, &raster, settings, report)
-        .with_context(|| format!("{} kann nicht gespeichert werden", path.display()))?;
+        .with_context(|| format!("Cannot save {}", path.display()))?;
     let toolpath = preview::render(&raster, settings);
     Ok(Conversion {
         path,
@@ -343,9 +337,7 @@ fn convert(
 }
 
 fn save(path: &Path, raster: &Raster, settings: &Settings, report: &dyn Fn(f32)) -> Result<()> {
-    let created = chrono::Local::now()
-        .format("%d. %B %Y, %H:%M Uhr")
-        .to_string();
+    let created = chrono::Local::now().format("%d. %B %Y, %H:%M").to_string();
     let mut file = BufWriter::new(File::create(path)?);
     let mut reported = 0;
     gcode::write(&mut file, raster, settings, &created, |progress| {

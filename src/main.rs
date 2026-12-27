@@ -21,7 +21,7 @@ fn main() -> eframe::Result {
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
             .set_title("Picture2GCode")
-            .set_description(format!("Das Fenster konnte nicht geöffnet werden: {error}"))
+            .set_description(format!("The window could not be opened: {error}"))
             .show();
     }
     result

@@ -80,16 +80,16 @@ fn write_header(
         out,
         "(Generated Code from Picture2GCode v{version})\n\
          (Selected Settings:)\n\
-         (Size[Höhe x Breite]:\t {height} x {width} pix | {height_mm} x {width_mm} mm)\n\
-         (Pixel pro mm:\t\t\t {pixels_per_mm})\n\
-         (Graustufen:\t\t\t {gray_levels})\n\
-         (Intensität:\t\t\t min: {}%,\t max: {}% | Plotter Laser GCode Setting: M3 0...{max_power})\n\
+         (Size[Height x Width]:\t {height} x {width} pix | {height_mm} x {width_mm} mm)\n\
+         (Pixels per mm:\t\t\t {pixels_per_mm})\n\
+         (Gray levels:\t\t\t {gray_levels})\n\
+         (Intensity:\t\t\t min: {}%,\t max: {}% | Plotter Laser GCode Setting: M3 0...{max_power})\n\
          (Speed:\t\t\t\t\t min {},\t max: {} )\n\
          (Offset:\t\t\t\t X {offset_x_mm},\t Y: {offset_y_mm} )\n\
          (Date:\t\t\t\t\t {created} )\n\n\n\
          M05\t(turn of Plasma)\n\
          G21\t(All units in mm)\n\n\
-         G90\t(Absolutmaß)\n\
+         G90\t(Absolute positioning)\n\
          M04 S0 (Enable M04 Dynamic Laser Power Mode)\n\n",
         intensity.min,
         intensity.max,

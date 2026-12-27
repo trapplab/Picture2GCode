@@ -5,13 +5,18 @@ use picture2gcode::{
     settings::{MinMax, Settings},
 };
 
-/// The moves without header and footer.
-fn moves(picture: &GrayImage, settings: &Settings) -> String {
+/// The program without its header.
+fn body(picture: &GrayImage, settings: &Settings) -> String {
     let raster = Raster::new(picture, settings).unwrap();
     let mut out = Vec::new();
     gcode::write(&mut out, &raster, settings, "", |_| {}).unwrap();
     let program = String::from_utf8(out).unwrap();
-    let (_, body) = program.split_once("Power Mode)\n\n").unwrap();
+    program.split_once("Power Mode)\n\n").unwrap().1.to_owned()
+}
+
+/// The moves without header and footer.
+fn moves(picture: &GrayImage, settings: &Settings) -> String {
+    let body = body(picture, settings);
     body.split_once("(Footer)").unwrap().0.to_owned()
 }
 
@@ -23,7 +28,8 @@ fn one_row() -> Settings {
     }
 }
 
-/// `motif.ngc` was written by the Python version from the same picture and settings.
+/// `motif.ngc` was written by the Python version from the same picture and settings, without
+/// its header.
 #[test]
 fn matches_the_python_version() {
     let picture = flatten(image::open("tests/fixtures/motif.png").unwrap());
@@ -34,17 +40,9 @@ fn matches_the_python_version() {
         offset_y_mm: 7,
         ..Settings::default()
     };
-    let raster = Raster::new(&picture, &settings).unwrap();
-    let mut out = Vec::new();
-    let created = "27. December 2026, 22:14 Uhr";
-    gcode::write(&mut out, &raster, &settings, created, |_| {}).unwrap();
-
-    let expected = include_str!("fixtures/motif.ngc");
-    let actual = String::from_utf8(out).unwrap();
-    // The first line names the program and its version.
     assert_eq!(
-        actual.split_once('\n').unwrap().1,
-        expected.split_once('\n').unwrap().1
+        body(&picture, &settings),
+        include_str!("fixtures/motif.ngc")
     );
 }
 

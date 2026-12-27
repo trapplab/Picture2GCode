@@ -17,10 +17,10 @@ impl Raster {
     pub fn new(picture: &GrayImage, settings: &Settings) -> Result<Self> {
         let width = settings.width_mm * settings.pixels_per_mm;
         let height = u64::from(width) * u64::from(picture.height()) / u64::from(picture.width());
-        ensure!(height > 0, "Das Bild ist bei dieser Breite zu flach.");
+        ensure!(height > 0, "The picture is too flat for this width.");
         ensure!(
             u64::from(width) * height <= MAX_PIXELS,
-            "Das Bild ist bei dieser Breite und Auflösung zu groß."
+            "The picture is too large at this width and resolution."
         );
 
         let mut image = imageops::resize(picture, width, height as u32, FilterType::CatmullRom);
