@@ -193,7 +193,17 @@ impl App {
                 1..=20,
                 "pixels/mm",
             );
-            number_row(ui, "Gray levels", &mut settings.gray_levels, 1..=20, "");
+            let label = ui.label("Gray levels").id;
+            ui.horizontal(|ui| {
+                ui.add_enabled(
+                    !settings.dithering,
+                    DragValue::new(&mut settings.gray_levels).range(1..=20),
+                )
+                .labelled_by(label);
+                ui.checkbox(&mut settings.dithering, "Dithering")
+                    .on_hover_text("Shows gray as a pattern of black dots");
+            });
+            ui.end_row();
             range_row(ui, "Intensity", &mut settings.intensity, 1..=100, "%");
             range_row(ui, "Speed", &mut settings.speed, 1..=10_000, "mm/min");
 
@@ -205,6 +215,7 @@ impl App {
             ui.label("mm");
             ui.end_row();
 
+            number_row(ui, "Run-up", &mut settings.run_up_mm, 0..=50, "mm");
             number_row(
                 ui,
                 "Full power",
@@ -213,6 +224,17 @@ impl App {
                 "S ($30)",
             );
         });
+        let Settings {
+            offset_x_mm,
+            run_up_mm,
+            ..
+        } = self.settings;
+        if offset_x_mm < run_up_mm {
+            ui.weak(format!(
+                "On the left only {offset_x_mm} mm run-up: the laser stays\n\
+                 right of X0. Set the X offset to {run_up_mm} mm or more."
+            ));
+        }
     }
 
     fn actions(&mut self, ui: &mut Ui) {

@@ -14,10 +14,9 @@ const LASER_OFF: Color32 = Color32::from_rgb(15, 211, 250);
 /// Draws the toolpath from the machine's origin: engraved lines in their gray value, moves
 /// with the laser off in light blue.
 pub fn render(raster: &Raster, settings: &Settings) -> ColorImage {
-    let offset_x = (settings.offset_x_mm * settings.pixels_per_mm) as f32;
-    let offset_y = (settings.offset_y_mm * settings.pixels_per_mm) as f32;
-    let width = offset_x + raster.width() as f32;
-    let height = offset_y + raster.height() as f32;
+    let pixels = |mm: u32| (mm * settings.pixels_per_mm) as f32;
+    let width = pixels(settings.offset_x_mm + settings.run_up_mm) + raster.width() as f32;
+    let height = pixels(settings.offset_y_mm) + raster.height() as f32;
     let scale = LONGEST_SIDE / width.max(height);
     let mut canvas = Canvas(ColorImage::filled(
         [side(width * scale), side(height * scale)],
@@ -25,22 +24,17 @@ pub fn render(raster: &Raster, settings: &Settings) -> ColorImage {
     ));
 
     // Rows are drawn through the middle of their pixels.
-    let to_canvas = |x: u32, y: u32| {
-        [
-            (offset_x + x as f32) * scale,
-            (height - offset_y - y as f32 + 0.5) * scale,
-        ]
-    };
+    let to_canvas = |x: u32, y: u32| [x as f32 * scale, (height - y as f32 + 0.5) * scale];
     let home = [0.0, height * scale];
     let mut from = home;
-    let Ok(()) = trace(raster, |step| {
+    let Ok(()) = trace(raster, settings, |step| {
         from = match step {
-            Move::NextRow { x, y } | Move::Line { x, y, level: 0 } => {
+            Move::Rapid { x, y } | Move::RunUp { x, y, .. } => {
                 let to = to_canvas(x, y);
                 canvas.line(from, to);
                 to
             }
-            Move::Line { x, y, level } => {
+            Move::Burn { x, y, level } => {
                 let to = to_canvas(x, y);
                 canvas.band(from[0], to, scale, Color32::from_gray(255 - level));
                 to

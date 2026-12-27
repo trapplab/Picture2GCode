@@ -36,7 +36,7 @@ fn converts_next_to_the_picture() {
     wait_for(&mut harness, "60 × 45 pixels, saved as");
 
     let program = fs::read_to_string(output).unwrap();
-    assert!(program.ends_with("G0 X0.0 Y0.0 (Go home)"));
+    assert!(program.ends_with("G0X0Y0 (Go home)\n"));
 }
 
 #[test]

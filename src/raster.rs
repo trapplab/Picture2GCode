@@ -24,9 +24,13 @@ impl Raster {
         );
 
         let mut image = imageops::resize(picture, width, height as u32, FilterType::CatmullRom);
-        let levels = burn_levels(settings.gray_levels);
-        for value in image.iter_mut() {
-            *value = levels[usize::from(*value)];
+        if settings.dithering {
+            dither(&mut image);
+        } else {
+            let levels = burn_levels(settings.gray_levels);
+            for value in image.iter_mut() {
+                *value = levels[usize::from(*value)];
+            }
         }
         Ok(Self(image))
     }
@@ -55,11 +59,37 @@ pub fn flatten(picture: DynamicImage) -> GrayImage {
     })
 }
 
-/// Burn level for each gray value, reduced to `gray_levels` steps above "off".
+/// Burn level for each gray value: `gray_levels` even steps from "off" to 255.
 fn burn_levels(gray_levels: u32) -> [u8; 256] {
-    let step = (255.0 / f64::from(gray_levels)).round_ties_even();
+    let step = 255.0 / f64::from(gray_levels);
     std::array::from_fn(|gray| {
         let darkness = (255 - gray) as f64;
-        ((step - 1.0) * (darkness / step).round_ties_even()) as u8
+        ((darkness / step).round() * step).round() as u8
     })
+}
+
+/// Replaces gray values by burn levels 0 and 255 with Floyd–Steinberg dithering. Rows
+/// alternate direction, which avoids diagonal patterns.
+fn dither(image: &mut GrayImage) {
+    let width = image.width() as usize;
+    // Darkness still owed to each pixel, with a spare cell at both ends.
+    let mut current = vec![0.0_f32; width + 2];
+    let mut next = vec![0.0_f32; width + 2];
+    for (y, row) in image.chunks_exact_mut(width).enumerate() {
+        let leftward = y % 2 == 1;
+        for i in 0..width {
+            let x = if leftward { width - 1 - i } else { i };
+            let darkness = f32::from(255 - row[x]) + current[x + 1];
+            row[x] = if darkness < 128.0 { 0 } else { 255 };
+            let owed = (darkness - f32::from(row[x])) / 16.0;
+
+            let (ahead, behind) = if leftward { (x, x + 2) } else { (x + 2, x) };
+            current[ahead] += owed * 7.0;
+            next[behind] += owed * 3.0;
+            next[x + 1] += owed * 5.0;
+            next[ahead] += owed;
+        }
+        std::mem::swap(&mut current, &mut next);
+        next.fill(0.0);
+    }
 }

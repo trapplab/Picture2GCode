@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
 use picture2gcode::{
     gcode,
@@ -5,76 +7,200 @@ use picture2gcode::{
     settings::{MinMax, Settings},
 };
 
-/// The program without its header.
-fn body(picture: &GrayImage, settings: &Settings) -> String {
-    let raster = Raster::new(picture, settings).unwrap();
+fn program(raster: &Raster, settings: &Settings) -> String {
     let mut out = Vec::new();
-    gcode::write(&mut out, &raster, settings, "", |_| {}).unwrap();
-    let program = String::from_utf8(out).unwrap();
-    program.split_once("Power Mode)\n\n").unwrap().1.to_owned()
+    gcode::write(&mut out, raster, settings, "", |_| {}).unwrap();
+    String::from_utf8(out).unwrap()
 }
 
 /// The moves without header and footer.
 fn moves(picture: &GrayImage, settings: &Settings) -> String {
-    let body = body(picture, settings);
-    body.split_once("(Footer)").unwrap().0.to_owned()
+    let program = program(&Raster::new(picture, settings).unwrap(), settings);
+    let (_, body) = program.split_once("(Dynamic laser power)\n").unwrap();
+    body.split_once("M5").unwrap().0.to_owned()
 }
 
-/// 10 × 1 mm at 1 pixel/mm: one row of ten pixels.
-fn one_row() -> Settings {
+/// Ten pixels per row at 1 pixel/mm.
+fn small() -> Settings {
     Settings {
+        width_mm: 10,
         pixels_per_mm: 1,
         ..Settings::default()
     }
 }
 
-/// `motif.ngc` was written by the Python version from the same picture and settings, without
-/// its header.
+/// Engraves the program like a machine would and returns the laser power of each pixel,
+/// top row first.
+fn engrave(program: &str, raster: &Raster, settings: &Settings) -> Vec<u32> {
+    let (width, height) = (raster.width() as usize, raster.height() as usize);
+    let mut material = vec![0; width * height];
+    let mut command = 0.0;
+    let mut state = BTreeMap::from([('X', 0.0), ('Y', 0.0), ('S', 0.0), ('F', 0.0)]);
+    for line in program.lines() {
+        let code = line.split('(').next().unwrap().trim();
+        if code == "M5" {
+            state.insert('S', 0.0);
+        }
+        if code.starts_with('M') || code.starts_with("G2") || code.starts_with("G9") {
+            continue;
+        }
+        let from = state.clone();
+        let starts: Vec<usize> = code
+            .match_indices(|c: char| c.is_ascii_alphabetic())
+            .map(|(index, _)| index)
+            .chain([code.len()])
+            .collect();
+        for word in starts.windows(2).map(|range| &code[range[0]..range[1]]) {
+            let value: f64 = word[1..].parse().unwrap();
+            match word.as_bytes()[0] as char {
+                'G' => command = value,
+                letter => *state.get_mut(&letter).unwrap() = value,
+            }
+        }
+        if state[&'S'] == 0.0 {
+            continue;
+        }
+        assert_eq!(command, 1.0, "laser on in a rapid move: {line}");
+        assert_eq!(from[&'Y'], state[&'Y'], "burned between rows: {line}");
+        assert!(state[&'F'] > 0.0);
+        let pixel = |mm: f64, offset_mm: u32| {
+            let position = (mm - f64::from(offset_mm)) * f64::from(settings.pixels_per_mm);
+            assert!((position - position.round()).abs() < 0.02, "{line}");
+            position.round() as usize
+        };
+        let row = height - pixel(state[&'Y'], settings.offset_y_mm);
+        let a = pixel(from[&'X'], settings.offset_x_mm);
+        let b = pixel(state[&'X'], settings.offset_x_mm);
+        for cell in &mut material[row * width..][a.min(b)..a.max(b)] {
+            assert_eq!(*cell, 0, "burned twice: {line}");
+            *cell = state[&'S'] as u32;
+        }
+    }
+    material
+}
+
 #[test]
-fn matches_the_python_version() {
-    let picture = flatten(image::open("tests/fixtures/motif.png").unwrap());
+fn engraves_every_pixel_exactly_once_with_its_level() {
+    let motif = flatten(image::open("tests/fixtures/motif.png").unwrap());
+    // Lone dots, gaps, dots at both edges and rows far apart.
+    let mut dots = GrayImage::from_pixel(60, 8, Luma([255]));
+    for (x, y) in [(0, 0), (59, 1), (0, 3), (59, 3), (30, 3), (31, 4), (5, 7)] {
+        dots.put_pixel(x, y, Luma([0]));
+    }
+    for picture in [&motif, &dots] {
+        for (offset, run_up_mm, dithering) in
+            [(0, 0, false), (0, 2, false), (1, 2, true), (7, 2, false)]
+        {
+            let settings = Settings {
+                intensity: MinMax { min: 10, max: 90 },
+                offset_x_mm: offset,
+                offset_y_mm: offset,
+                run_up_mm,
+                dithering,
+                max_power: 1000,
+                ..Settings::default()
+            };
+            let raster = Raster::new(picture, &settings).unwrap();
+            let program = program(&raster, &settings);
+            assert!(!program.contains("X-"), "left of the origin");
+
+            let burned = engrave(&program, &raster, &settings);
+            for (level, power) in raster.rows().flatten().zip(burned) {
+                let expected = match level {
+                    0 => 0.0,
+                    _ => 100.0 + 800.0 * f64::from(*level) / 255.0,
+                };
+                assert!((f64::from(power) - expected).abs() <= 0.5);
+            }
+        }
+    }
+}
+
+#[test]
+fn writes_short_lines_and_starts_rows_at_the_nearer_end() {
+    let mut picture = GrayImage::from_pixel(10, 3, Luma([255]));
+    for x in 6..10 {
+        picture.put_pixel(x, 0, Luma([0]));
+    }
+    picture.put_pixel(7, 0, Luma([255]));
+    picture.put_pixel(9, 1, Luma([0]));
+    picture.put_pixel(1, 2, Luma([0]));
     let settings = Settings {
-        intensity: MinMax { min: 8, max: 32 },
-        speed: MinMax { min: 180, max: 530 },
-        offset_x_mm: 3,
-        offset_y_mm: 7,
-        ..Settings::default()
+        offset_x_mm: 1,
+        ..small()
     };
     assert_eq!(
-        body(&picture, &settings),
-        include_str!("fixtures/motif.ngc")
+        moves(&picture, &settings),
+        "G0X5Y3\n\
+         G1X7F500\n\
+         X8S255\n\
+         G0X9S0\n\
+         G1X11S255\n\
+         X13S0\n\
+         G0Y2\n\
+         G1X11\n\
+         X10S255\n\
+         X8S0\n\
+         G0X5Y1\n\
+         G1X3\n\
+         X2S255\n\
+         X0S0\n"
     );
 }
 
 #[test]
-fn white_and_transparent_pictures_have_no_moves() {
-    let white = GrayImage::from_pixel(10, 1, Luma([255]));
-    assert_eq!(moves(&white, &one_row()), "");
-
-    let transparent = RgbaImage::from_pixel(10, 1, Rgba([0, 0, 0, 0]));
-    let picture = flatten(DynamicImage::ImageRgba8(transparent));
-    assert_eq!(moves(&picture, &one_row()), "");
-}
-
-/// The Python version crashed on this row when it ran left to right.
-#[test]
-fn lone_pixel_at_the_right_edge_is_skipped() {
-    let mut picture = GrayImage::from_pixel(10, 2, Luma([255]));
-    picture.put_pixel(9, 0, Luma([0]));
-    picture.put_pixel(9, 1, Luma([0]));
-    let program = moves(&picture, &one_row());
-    assert_eq!(program.matches("G0").count(), 4);
-    assert!(!program.contains("G1"));
-}
-
-#[test]
-fn full_power_reaches_the_configured_maximum() {
+fn run_up_stops_at_the_origin() {
     let black = GrayImage::from_pixel(10, 1, Luma([0]));
+    assert_eq!(moves(&black, &small()), "G0X0Y1\nG1X10S255F500\nX12S0\n");
+}
+
+#[test]
+fn white_and_transparent_pictures_have_no_moves() {
+    for dithering in [false, true] {
+        let settings = Settings {
+            dithering,
+            ..small()
+        };
+        let white = GrayImage::from_pixel(10, 1, Luma([255]));
+        assert_eq!(moves(&white, &settings), "");
+
+        let transparent = RgbaImage::from_pixel(10, 1, Rgba([0, 0, 0, 0]));
+        let picture = flatten(DynamicImage::ImageRgba8(transparent));
+        assert_eq!(moves(&picture, &settings), "");
+    }
+}
+
+#[test]
+fn black_uses_the_full_range_at_every_number_of_gray_levels() {
+    let mut picture = GrayImage::from_pixel(10, 1, Luma([255]));
+    picture.put_pixel(0, 0, Luma([0]));
+    for gray_levels in 1..=20 {
+        let settings = Settings {
+            gray_levels,
+            ..small()
+        };
+        let raster = Raster::new(&picture, &settings).unwrap();
+        let row = raster.rows().next().unwrap();
+        assert_eq!((row[0], row[9]), (255, 0), "{gray_levels} gray levels");
+    }
+}
+
+#[test]
+fn dithering_keeps_the_brightness() {
     let settings = Settings {
-        max_power: 1000,
-        ..one_row()
+        width_mm: 100,
+        pixels_per_mm: 1,
+        dithering: true,
+        ..Settings::default()
     };
-    assert!(moves(&black, &settings).contains(" S1000 "));
+    for gray in [10_u8, 64, 128, 200, 245] {
+        let picture = GrayImage::from_pixel(100, 100, Luma([gray]));
+        let raster = Raster::new(&picture, &settings).unwrap();
+        let dots = raster.rows().flatten().filter(|&&level| level == 255);
+        let expected = 10_000.0 * f64::from(255 - gray) / 255.0;
+        let difference = dots.count() as f64 - expected;
+        assert!(difference.abs() < 100.0, "gray {gray}: {difference}");
+    }
 }
 
 #[test]
