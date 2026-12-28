@@ -38,6 +38,7 @@ pub struct Saved {
 pub(crate) const SETTINGS_KEY: &str = "picture2gcode";
 pub(crate) const OWN_WINDOW: bool = false;
 pub(crate) const WELCOME: &str = "Choose a picture to start. It stays on your computer.";
+pub(crate) const SAVE_HINT: &str = "Downloads the .ngc file";
 
 /// How long a download may take to start before its data is released.
 const DOWNLOAD_START_MS: i32 = 60_000;

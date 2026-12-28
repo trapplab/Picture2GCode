@@ -234,61 +234,122 @@ impl App {
     fn controls(&mut self, ui: &mut Ui) {
         Grid::new("settings").num_columns(3).show(ui, |ui| {
             ui.label("Picture");
-            if ui.button("Browse …").clicked() {
+            let browse = ui.button("Browse …");
+            if browse
+                .on_hover_text("Choose a JPG or PNG picture")
+                .clicked()
+            {
                 self.busy = true;
                 platform::pick(self.events.clone());
             }
             ui.end_row();
 
-            let label = ui.label("File name").id;
+            let hint = "Name of the G-code file";
+            let label = ui.label("File name").on_hover_text(hint).id;
             ui.add(TextEdit::singleline(&mut self.file_name).desired_width(200.0))
-                .labelled_by(label);
+                .labelled_by(label)
+                .on_hover_text(hint);
             ui.label(".ngc");
             ui.end_row();
 
             let settings = &mut self.settings;
-            number_row(ui, "Width", &mut settings.width_mm, 1..=500, "mm");
+            number_row(
+                ui,
+                "Width",
+                &mut settings.width_mm,
+                1..=500,
+                "mm",
+                "Width of the engraving. The height follows from the picture.",
+            );
             number_row(
                 ui,
                 "Resolution",
                 &mut settings.pixels_per_mm,
                 1..=20,
                 "pixels/mm",
+                "More pixels show finer details, but the engraving takes longer. \
+                 A pixel should not be narrower than the laser spot.",
             );
-            let label = ui.label("Gray levels").id;
+            let hint = "Number of shades from light to black";
+            let label = ui.label("Gray levels").on_hover_text(hint).id;
             ui.horizontal(|ui| {
                 ui.add_enabled(
                     !settings.dithering,
                     DragValue::new(&mut settings.gray_levels).range(1..=20),
                 )
-                .labelled_by(label);
+                .labelled_by(label)
+                .on_hover_text(hint)
+                .on_disabled_hover_text("Not used with dithering, which engraves only black");
                 ui.checkbox(&mut settings.dithering, "Dithering")
-                    .on_hover_text("Shows gray as a pattern of black dots");
+                    .on_hover_text(
+                        "Shows gray as a pattern of black dots. \
+                         For materials that hardly show gray levels.",
+                    );
             });
-            ui.checkbox(&mut settings.invert, "Invert")
-                .on_hover_text("For materials that turn lighter, such as slate");
+            ui.checkbox(&mut settings.invert, "Invert").on_hover_text(
+                "Engraves the light areas instead of the dark ones. \
+                 For materials that turn lighter, such as slate.",
+            );
             ui.end_row();
 
-            slider_row(ui, "Brightness", &mut settings.brightness);
-            slider_row(ui, "Contrast", &mut settings.contrast);
-            range_row(ui, "Intensity", &mut settings.intensity, 1..=100, "%");
-            range_row(ui, "Speed", &mut settings.speed, 1..=10_000, "mm/min");
+            slider_row(
+                ui,
+                "Brightness",
+                &mut settings.brightness,
+                "Makes the shades between black and white lighter or darker",
+            );
+            slider_row(
+                ui,
+                "Contrast",
+                &mut settings.contrast,
+                "Makes the shades between black and white differ more or less",
+            );
+            range_row(
+                ui,
+                "Intensity",
+                &mut settings.intensity,
+                1..=100,
+                "%",
+                ["Laser power for light areas", "Laser power for black areas"],
+            );
+            range_row(
+                ui,
+                "Speed",
+                &mut settings.speed,
+                1..=10_000,
+                "mm/min",
+                [
+                    "Speed for black areas. Slower burns darker.",
+                    "Speed for light areas. Faster burns lighter.",
+                ],
+            );
 
             ui.label("Offset");
             ui.horizontal(|ui| {
-                number(ui, "X", &mut settings.offset_x_mm, 0..=1000);
-                number(ui, "Y", &mut settings.offset_y_mm, 0..=1000);
+                let hint = "Moves the engraving to the right, away from X0";
+                number(ui, "X", &mut settings.offset_x_mm, 0..=1000, hint);
+                let hint = "Moves the engraving up, away from Y0";
+                number(ui, "Y", &mut settings.offset_y_mm, 0..=1000, hint);
             });
             ui.label("mm");
             ui.end_row();
 
-            number_row(ui, "Run-up", &mut settings.run_up_mm, 0..=50, "mm");
+            number_row(
+                ui,
+                "Run-up",
+                &mut settings.run_up_mm,
+                0..=50,
+                "mm",
+                "Distance before and after each row in which the laser is off. \
+                 It gives the machine time to reach its speed, which avoids dark edges.",
+            );
             number_row(
                 ui,
                 "Full power",
                 &mut settings.max_power,
                 1..=100_000,
                 "S ($30)",
+                "S value for 100 % laser power. It must match the grbl setting $30.",
             );
         });
         let Settings {
@@ -302,7 +363,11 @@ impl App {
                  right of X0. Set the X offset to {run_up_mm} mm or more."
             ));
         }
-        if ui.button("Reset settings").clicked() {
+        let reset = ui.button("Reset settings");
+        if reset
+            .on_hover_text("Restores the defaults, which suit engraving wood")
+            .clicked()
+        {
             self.settings = Settings::default();
         }
     }
@@ -311,11 +376,17 @@ impl App {
         // A fixed height: a centered layout would otherwise claim the whole window.
         let size = Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-            if platform::OWN_WINDOW && ui.button("Close").clicked() {
-                ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+            if platform::OWN_WINDOW {
+                let close = ui.button("Close").on_hover_text("Closes the program");
+                if close.clicked() {
+                    ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+                }
             }
             let target = self.target().filter(|_| !self.busy);
-            let button = ui.add_enabled(target.is_some(), Button::new("Save G-code"));
+            let button = ui
+                .add_enabled(target.is_some(), Button::new("Save G-code"))
+                .on_hover_text(platform::SAVE_HINT)
+                .on_disabled_hover_text("Possible once a picture is open and its preview is ready");
             if let Some(target) = target.filter(|_| button.clicked()) {
                 if platform::exists(&target) {
                     self.replace = Some(target);
@@ -335,8 +406,11 @@ impl App {
         let modal = Modal::new(Id::unique("replace")).show(ctx, |ui| {
             ui.label(format!("{name}.ngc already exists. Replace it?"));
             ui.horizontal(|ui| {
-                let replace = ui.button("Replace").clicked();
-                (replace, ui.button("Cancel").clicked())
+                let replace = ui.button("Replace");
+                let replace = replace.on_hover_text("Overwrites the existing file");
+                let cancel = ui.button("Cancel");
+                let cancel = cancel.on_hover_text("Keeps the existing file");
+                (replace.clicked(), cancel.clicked())
             })
             .inner
         });
@@ -414,7 +488,8 @@ fn version(ui: &mut Ui) {
         env!("CARGO_PKG_VERSION")
     );
     let link = Hyperlink::from_label_and_url(concat!("v", env!("CARGO_PKG_VERSION")), RELEASE);
-    ui.add(link.open_in_new_tab(true));
+    ui.add(link.open_in_new_tab(true))
+        .on_hover_text("Shows what is new and the programs for Windows and Linux");
 }
 
 fn duration(minutes: f64) -> String {
@@ -426,32 +501,50 @@ fn duration(minutes: f64) -> String {
     }
 }
 
-fn number_row(ui: &mut Ui, label: &str, value: &mut u32, range: RangeInclusive<u32>, unit: &str) {
-    number(ui, label, value, range);
+fn number_row(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut u32,
+    range: RangeInclusive<u32>,
+    unit: &str,
+    hint: &str,
+) {
+    number(ui, label, value, range, hint);
     ui.label(unit);
     ui.end_row();
 }
 
-fn slider_row(ui: &mut Ui, label: &str, value: &mut i32) {
-    let label = ui.label(label).id;
-    ui.add(Slider::new(value, -100..=100)).labelled_by(label);
+fn slider_row(ui: &mut Ui, label: &str, value: &mut i32, hint: &str) {
+    let label = ui.label(label).on_hover_text(hint).id;
+    ui.add(Slider::new(value, -100..=100))
+        .labelled_by(label)
+        .on_hover_text(hint);
     ui.end_row();
 }
 
-fn range_row(ui: &mut Ui, label: &str, value: &mut MinMax, range: RangeInclusive<u32>, unit: &str) {
+/// `hints` are for the minimum and the maximum.
+fn range_row(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut MinMax,
+    range: RangeInclusive<u32>,
+    unit: &str,
+    hints: [&str; 2],
+) {
     ui.label(label);
     ui.horizontal(|ui| {
-        number(ui, "Min.", &mut value.min, range.clone());
-        number(ui, "Max.", &mut value.max, range);
+        number(ui, "Min.", &mut value.min, range.clone(), hints[0]);
+        number(ui, "Max.", &mut value.max, range, hints[1]);
     });
     ui.label(unit);
     ui.end_row();
 }
 
-fn number(ui: &mut Ui, label: &str, value: &mut u32, range: RangeInclusive<u32>) {
-    let label = ui.label(label).id;
+fn number(ui: &mut Ui, label: &str, value: &mut u32, range: RangeInclusive<u32>, hint: &str) {
+    let label = ui.label(label).on_hover_text(hint).id;
     ui.add(DragValue::new(value).range(range))
-        .labelled_by(label);
+        .labelled_by(label)
+        .on_hover_text(hint);
 }
 
 /// White like the material, so the previews look the same in light and dark mode.

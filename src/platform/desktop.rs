@@ -22,6 +22,7 @@ pub(crate) const SETTINGS_KEY: &str = "settings";
 /// The title bar shows the version, and the window can be closed.
 pub(crate) const OWN_WINDOW: bool = true;
 pub(crate) const WELCOME: &str = "Choose a picture to start.";
+pub(crate) const SAVE_HINT: &str = "Writes the .ngc file to the folder of the picture";
 
 /// Answers with `Event::Picked`.
 pub(crate) fn pick(events: Events) {
