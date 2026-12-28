@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Converts pictures to G-code for engraving them with a laser plotter. Runs in the browser, your pictures stay on your computer.">
+  <meta name="description" content="Converts pictures to G-code for engraving them with a laser plotter. Runs in the browser, your pictures stay on your device.">
   <title>Picture2GCode VERSION</title>
   <link rel="icon" href="data:,">
   <link rel="modulepreload" href="VERSION/picture2gcode.js">
   <style>
     :root { color-scheme: light dark; }
     html, body { height: 100%; margin: 0; overflow: hidden; }
-    canvas { display: block; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     #message { position: absolute; inset: 0; display: grid; place-content: center; padding: 2em; font: 16px system-ui, sans-serif; text-align: center; }
     #message[hidden] { display: none; }
   </style>

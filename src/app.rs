@@ -7,9 +7,10 @@ use std::{
 use eframe::{
     CreationContext, Storage,
     egui::{
-        self, Align, Button, CentralPanel, Color32, Context, DragValue, Frame, Grid, Hyperlink, Id,
-        Image, Layout, Modal, Panel, ProgressBar, ScrollArea, Sides, Slider, TextEdit,
-        TextureHandle, TextureOptions, Ui, Vec2, ViewportCommand,
+        self, Align, Align2, Button, CentralPanel, Color32, Context, DragValue, Frame, Grid,
+        Hyperlink, Id, Image, Label, Layout, Modal, Panel, Popup, ProgressBar, Response,
+        ScrollArea, Sense, Sides, Slider, TextEdit, TextureHandle, TextureOptions, Ui, Vec2,
+        ViewportCommand, style::ScrollAnimation,
     },
 };
 use web_time::Instant;
@@ -23,12 +24,19 @@ use crate::{
 /// Shorter calculations are not announced, because the text would only flicker.
 const NOTICEABLE: Duration = Duration::from_millis(300);
 
+/// In narrower windows, the preview is above the settings instead of beside them.
+const BESIDE_MIN_WIDTH: f32 = 640.0;
+/// Lower windows have room for only one preview at a time.
+const BOTH_MIN_HEIGHT: f32 = 500.0;
+
 pub struct App {
     settings: Settings,
     /// Output file without the `.ngc` extension.
     file_name: String,
     opened: Option<Opened>,
     preview: Option<Preview>,
+    /// Which of the two images is visible if there is room for only one.
+    shown: Shown,
     /// When the running preview calculation started. The controls stay usable.
     rendering: Option<Instant>,
     /// A file is being opened or saved; the controls are locked.
@@ -40,6 +48,12 @@ pub struct App {
     background: Background,
     events: Events,
     receiver: Receiver<Event>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shown {
+    Picture,
+    Toolpath,
 }
 
 struct Opened {
@@ -100,6 +114,7 @@ impl App {
             file_name: "picture".to_owned(),
             opened: None,
             preview: None,
+            shown: Shown::Toolpath,
             rendering: None,
             busy: false,
             progress: 0.0,
@@ -245,10 +260,14 @@ impl App {
             ui.end_row();
 
             let hint = "Name of the G-code file";
-            let label = ui.label("File name").on_hover_text(hint).id;
-            ui.add(TextEdit::singleline(&mut self.file_name).desired_width(200.0))
-                .labelled_by(label)
-                .on_hover_text(hint);
+            let label = name(ui, "File name", hint);
+            let spacing = ui.spacing();
+            // As wide as a slider with its number.
+            let width = spacing.slider_width + spacing.item_spacing.x + spacing.interact_size.x;
+            let edit = TextEdit::singleline(&mut self.file_name)
+                .desired_width(width)
+                .align(Align2::LEFT_CENTER);
+            ui.add(edit).labelled_by(label).on_hover_text(hint);
             ui.label(".ngc");
             ui.end_row();
 
@@ -266,17 +285,17 @@ impl App {
                 "Resolution",
                 &mut settings.pixels_per_mm,
                 1..=20,
-                "pixels/mm",
+                "px/mm",
                 "More pixels show finer details, but the engraving takes longer. \
                  A pixel should not be narrower than the laser spot.",
             );
             let hint = "Number of shades from light to black";
-            let label = ui.label("Gray levels").on_hover_text(hint).id;
+            let label = name(ui, "Gray levels", hint);
             ui.horizontal(|ui| {
-                ui.add_enabled(
-                    !settings.dithering,
-                    DragValue::new(&mut settings.gray_levels).range(1..=20),
-                )
+                let enabled = !settings.dithering;
+                swipe_scrolls(ui, &mut settings.gray_levels, |ui, value| {
+                    ui.add_enabled(enabled, DragValue::new(value).range(1..=20))
+                })
                 .labelled_by(label)
                 .on_hover_text(hint)
                 .on_disabled_hover_text("Not used with dithering, which engraves only black");
@@ -372,6 +391,40 @@ impl App {
         }
     }
 
+    /// `fill`: takes the whole width instead of only what the settings need.
+    fn scrolling_controls(&mut self, ui: &mut Ui, fill: bool) {
+        let area = ScrollArea::vertical().auto_shrink([!fill, true]);
+        area.show(ui, |ui| {
+            ui.add_space(8.0);
+            ui.add_enabled_ui(!self.busy, |ui| self.controls(ui));
+        });
+    }
+
+    fn previews(&mut self, ui: &mut Ui, mut size: Vec2, both: bool) {
+        if !both {
+            let switch = ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.shown, Shown::Toolpath, "G-code")
+                    .on_hover_text("Shows what the laser does");
+                ui.selectable_value(&mut self.shown, Shown::Picture, "Picture")
+                    .on_hover_text("Shows the picture you opened");
+            });
+            size.y -= switch.response.rect.height();
+        }
+        size.y -= ui.spacing().item_spacing.y;
+        if both {
+            size.y /= 2.0;
+        }
+        if both || self.shown == Shown::Picture {
+            let thumbnail = self.opened.as_ref().map(|opened| &opened.thumbnail);
+            preview_box(ui, size, thumbnail, "Picture");
+        }
+        if both || self.shown == Shown::Toolpath {
+            // Stays visible while the next preview is calculated.
+            let toolpath = self.preview.as_ref().and_then(|p| p.toolpath.as_ref());
+            preview_box(ui, size, toolpath, "G-code");
+        }
+    }
+
     fn actions(&mut self, ui: &mut Ui) {
         // A fixed height: a centered layout would otherwise claim the whole window.
         let size = Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
@@ -427,7 +480,17 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.receive(ui.ctx());
 
-        Panel::bottom("actions").show(ui, |ui| {
+        let window = ui.available_size();
+        let beside = window.x >= BESIDE_MIN_WIDTH;
+        if !beside {
+            // Fits phones from 320 points width, but high enough for fingers.
+            let spacing = ui.spacing_mut();
+            spacing.item_spacing.x = 6.0;
+            spacing.interact_size = Vec2::new(52.0, 36.0);
+            spacing.slider_width = 114.0;
+        }
+
+        show_fitted(ui, Panel::bottom("actions"), |ui| {
             ui.add_space(6.0);
             self.actions(ui);
             let slow = |start: Instant| start.elapsed() >= NOTICEABLE;
@@ -439,28 +502,33 @@ impl eframe::App for App {
             if platform::OWN_WINDOW {
                 ui.label(status);
             } else {
-                Sides::new()
-                    .height(0.0)
-                    .shrink_left()
-                    .show(ui, |ui| ui.label(status), version);
+                Sides::new().height(0.0).shrink_left().wrap().show(
+                    ui,
+                    |ui| ui.label(status),
+                    version,
+                );
             }
             ui.add_space(2.0);
         });
-        Panel::left("controls").resizable(false).show(ui, |ui| {
-            ScrollArea::vertical().show(ui, |ui| {
-                ui.add_space(8.0);
-                ui.add_enabled_ui(!self.busy, |ui| self.controls(ui));
+        if beside {
+            Panel::left("controls")
+                .resizable(false)
+                .show(ui, |ui| self.scrolling_controls(ui, false));
+            CentralPanel::default().show(ui, |ui| {
+                self.previews(ui, ui.available_size(), window.y >= BOTH_MIN_HEIGHT);
             });
-        });
-        CentralPanel::default().show(ui, |ui| {
-            let height = (ui.available_height() - ui.spacing().item_spacing.y) / 2.0;
-            let size = Vec2::new(ui.available_width(), height);
-            let thumbnail = self.opened.as_ref().map(|opened| &opened.thumbnail);
-            // Stays visible while the next preview is calculated.
-            let toolpath = self.preview.as_ref().and_then(|p| p.toolpath.as_ref());
-            preview_box(ui, size, thumbnail, "Picture");
-            preview_box(ui, size, toolpath, "G-code");
-        });
+        } else {
+            show_fitted(ui, Panel::top("previews").resizable(false), |ui| {
+                ui.add_space(4.0);
+                let width = ui.available_width();
+                self.previews(ui, Vec2::new(width, width.min(window.y * 0.4)), false);
+                ui.add_space(4.0);
+            });
+            CentralPanel::default().show(ui, |ui| {
+                // Swipes beside the settings scroll, too.
+                self.scrolling_controls(ui, true);
+            });
+        }
         self.ask_to_replace(ui.ctx());
         self.update_preview(ui.ctx());
     }
@@ -478,6 +546,29 @@ impl eframe::App for App {
     fn persist_egui_memory(&self) -> bool {
         false
     }
+}
+
+/// Panels get the height that their content had in the last frame. If it has changed, this draws
+/// the frame again, because the wrong height would otherwise stay until the next input.
+fn show_fitted(ui: &mut Ui, panel: Panel, add_contents: impl FnOnce(&mut Ui)) {
+    let response = panel.show(ui, add_contents).response;
+    let id = response.id.with("height");
+    let height = response.rect.height();
+    if ui.data(|data| data.get_temp(id)) != Some(height) {
+        ui.data_mut(|data| data.insert_temp(id, height));
+        ui.ctx().request_discard("a panel has a new height");
+    }
+}
+
+/// The name of a setting. A tap on it opens the hint, because touch screens have no mouse over.
+fn name(ui: &mut Ui, name: &str, hint: &str) -> Id {
+    let label = ui
+        .add(Label::new(name).sense(Sense::CLICK))
+        .on_hover_text(hint);
+    Popup::from_toggle_button_response(&label)
+        .width(ui.spacing().tooltip_width)
+        .show(|ui| ui.label(hint));
+    label.id
 }
 
 /// Leads to the release with its changes and the desktop programs.
@@ -515,10 +606,12 @@ fn number_row(
 }
 
 fn slider_row(ui: &mut Ui, label: &str, value: &mut i32, hint: &str) {
-    let label = ui.label(label).on_hover_text(hint).id;
-    ui.add(Slider::new(value, -100..=100))
-        .labelled_by(label)
-        .on_hover_text(hint);
+    let label = name(ui, label, hint);
+    swipe_scrolls(ui, value, |ui, value| {
+        ui.add(Slider::new(value, -100..=100))
+    })
+    .labelled_by(label)
+    .on_hover_text(hint);
     ui.end_row();
 }
 
@@ -541,10 +634,54 @@ fn range_row(
 }
 
 fn number(ui: &mut Ui, label: &str, value: &mut u32, range: RangeInclusive<u32>, hint: &str) {
-    let label = ui.label(label).on_hover_text(hint).id;
-    ui.add(DragValue::new(value).range(range))
-        .labelled_by(label)
-        .on_hover_text(hint);
+    let label = name(ui, label, hint);
+    swipe_scrolls(ui, value, |ui, value| {
+        ui.add(DragValue::new(value).range(range))
+    })
+    .labelled_by(label)
+    .on_hover_text(hint);
+}
+
+/// Lets a vertical swipe on a touch screen scroll even if it starts on a setting. The setting
+/// would otherwise change unnoticed.
+fn swipe_scrolls<T: Copy + Send + Sync + 'static>(
+    ui: &mut Ui,
+    value: &mut T,
+    add: impl FnOnce(&mut Ui, &mut T) -> Response,
+) -> Response {
+    #[derive(Clone, Copy)]
+    struct Swipe<T> {
+        start: T,
+        /// Decided once per swipe, as soon as the finger has clearly moved.
+        vertical: Option<bool>,
+    }
+
+    let before = *value;
+    let response = add(ui, value);
+    if !response.dragged() && !response.drag_stopped() {
+        return response;
+    }
+    let id = response.id.with("swipe");
+    let mut swipe = ui
+        .data(|data| data.get_temp::<Swipe<T>>(id))
+        .filter(|_| !response.drag_started())
+        .unwrap_or(Swipe {
+            start: before,
+            vertical: None,
+        });
+    if swipe.vertical.is_none()
+        && ui.input(|input| input.any_touches() && input.pointer.is_decidedly_dragging())
+        && let Some(moved) = response.total_drag_delta()
+    {
+        swipe.vertical = Some(moved.y.abs() > moved.x.abs());
+    }
+    if swipe.vertical == Some(true) {
+        *value = swipe.start;
+        let delta = Vec2::new(0.0, response.drag_delta().y);
+        ui.scroll_with_delta_animation(delta, ScrollAnimation::none());
+    }
+    ui.data_mut(|data| data.insert_temp(id, swipe));
+    response
 }
 
 /// White like the material, so the previews look the same in light and dark mode.

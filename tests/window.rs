@@ -8,7 +8,10 @@ use std::{
 
 use eframe::{
     App as _, Storage,
-    egui::{Event, Key, accesskit::Role},
+    egui::{
+        Event, Key, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, Vec2,
+        accesskit::Role,
+    },
 };
 use egui_kittest::{Harness, kittest::Queryable};
 use picture2gcode::app::App;
@@ -65,6 +68,86 @@ fn previews_changes_and_saves_next_to_the_picture() {
     let program = fs::read_to_string(output).unwrap();
     assert!(program.contains("(Size: 120 x 90 pixels"));
     assert!(program.ends_with("G0X0Y0 (Go home)\n"));
+}
+
+/// Swipes with one finger, sending the same events as the browser and the desktop.
+fn swipe(harness: &mut Harness<'_, App>, from: Pos2, by: Vec2) {
+    let touch = |phase, pos| Event::Touch {
+        device_id: TouchDeviceId(0),
+        id: TouchId(0),
+        phase,
+        pos,
+        force: None,
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    harness.event(Event::PointerMoved(from));
+    harness.event(button(from, true));
+    harness.event(touch(TouchPhase::Start, from));
+    harness.step();
+    for step in 1..=10 {
+        let pos = from + by * (step as f32 / 10.0);
+        harness.event(Event::PointerMoved(pos));
+        harness.event(touch(TouchPhase::Move, pos));
+        harness.step();
+    }
+    harness.event(button(from + by, false));
+    harness.event(Event::PointerGone);
+    harness.event(touch(TouchPhase::End, from + by));
+    harness.run_steps(3);
+}
+
+#[test]
+fn swiping_over_a_setting_on_a_phone_scrolls_without_changing_it() {
+    let mut harness = Harness::builder()
+        .with_size([390.0, 660.0])
+        .build_eframe(|cc| App::new(cc));
+    harness.run_steps(3);
+    let field = |harness: &Harness<'_, App>, label| {
+        let node = harness.get_by_role_and_label(Role::SpinButton, label);
+        (node.rect().center(), node.value().unwrap())
+    };
+
+    for label in ["Resolution", "Gray levels"] {
+        let (before, value) = field(&harness, label);
+        swipe(&mut harness, before, Vec2::new(5.0, -60.0));
+        let (after, unchanged) = field(&harness, label);
+        assert_eq!(unchanged, value, "{label}");
+        assert!(after.y < before.y - 30.0, "{label} did not scroll");
+        swipe(&mut harness, after, Vec2::new(5.0, 200.0));
+    }
+
+    let slider = |harness: &Harness<'_, App>| {
+        let node = harness.get_by_role_and_label(Role::Slider, "Brightness");
+        (
+            node.rect().left_center() + Vec2::new(20.0, 0.0),
+            node.rect(),
+        )
+    };
+    let (from, before) = slider(&harness);
+    swipe(&mut harness, from, Vec2::new(5.0, -60.0));
+    assert_eq!(field(&harness, "Brightness").1, "0");
+    assert!(slider(&harness).1.top() < before.top() - 30.0);
+
+    // A tap on the name explains the setting.
+    for open in [true, false] {
+        harness
+            .get_by_role_and_label(Role::Label, "Brightness")
+            .click();
+        harness.event(Event::PointerGone);
+        harness.run_steps(3);
+        let hint = harness.query_by_label_contains("lighter or darker");
+        assert_eq!(hint.is_some(), open);
+    }
+
+    // Sideways still adjusts the value.
+    let (from, _) = slider(&harness);
+    swipe(&mut harness, from, Vec2::new(30.0, 5.0));
+    assert_ne!(field(&harness, "Brightness").1, "0");
 }
 
 #[test]

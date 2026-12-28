@@ -8,7 +8,7 @@ fn main() -> eframe::Result {
         viewport: ViewportBuilder::default()
             .with_title(concat!("Picture2GCode v", env!("CARGO_PKG_VERSION")))
             .with_inner_size([940.0, 700.0])
-            .with_min_inner_size([740.0, 400.0]),
+            .with_min_inner_size([360.0, 480.0]),
         ..Default::default()
     };
     let result = eframe::run_native(

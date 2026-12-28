@@ -2,7 +2,7 @@
 A simple graphical program that converts pictures to G-code for engraving them with a laser plotter. The G-code is made for grbl 1.1 or later in laser mode.
 
 ## Use it in the browser
-Open [trapplab.github.io/Picture2GCode](https://trapplab.github.io/Picture2GCode/). There is nothing to install, and your pictures stay on your computer.
+Open [trapplab.github.io/Picture2GCode](https://trapplab.github.io/Picture2GCode/). There is nothing to install, and your pictures stay on your device. It also works on phones and tablets.
 
 ## Download
 For very large engravings, the desktop program is faster. Ready-made programs for Windows and Linux (64-bit) are under [Releases](https://github.com/trapplab/Picture2GCode/releases/latest). Unpack the archive and start `picture2gcode`. No installation is needed.
@@ -11,7 +11,7 @@ For very large engravings, the desktop program is faster. Ready-made programs fo
 
 ![Window after the start](/pictures/Window.png)
 
-Choose a picture (JPG or PNG) with **Browse** and adjust the settings. The lower image shows the result right away. The defaults suit engraving wood. Your settings are remembered for the next start, except brightness and contrast.
+Choose a picture (JPG or PNG) with **Browse** and adjust the settings. The lower image shows the result right away. Small windows show one image at a time; switch with **G-code** and **Picture** above it. The defaults suit engraving wood. Your settings are remembered for the next start, except brightness and contrast. Move the mouse over a setting for an explanation, or tap its name on a touch screen.
 
 - **Dithering:** Shows gray as a pattern of black dots. Use it for materials that hardly show gray levels.
 - **Invert:** Engraves the light areas instead of the dark ones. Use it for materials that turn lighter, such as slate.

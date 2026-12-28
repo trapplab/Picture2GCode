@@ -37,7 +37,7 @@ pub struct Saved {
 /// All sites of a GitHub user share one storage, so the key names the program.
 pub(crate) const SETTINGS_KEY: &str = "picture2gcode";
 pub(crate) const OWN_WINDOW: bool = false;
-pub(crate) const WELCOME: &str = "Choose a picture to start. It stays on your computer.";
+pub(crate) const WELCOME: &str = "Choose a picture to start. It stays on your device.";
 pub(crate) const SAVE_HINT: &str = "Downloads the .ngc file";
 
 /// How long a download may take to start before its data is released.
