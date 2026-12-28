@@ -19,7 +19,8 @@ pub type Target = PathBuf;
 pub type Saved = PathBuf;
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
-pub(crate) const CAN_CLOSE: bool = true;
+/// The title bar shows the version, and the window can be closed.
+pub(crate) const OWN_WINDOW: bool = true;
 pub(crate) const WELCOME: &str = "Choose a picture to start.";
 
 /// Answers with `Event::Picked`.

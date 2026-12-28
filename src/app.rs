@@ -7,9 +7,9 @@ use std::{
 use eframe::{
     CreationContext, Storage,
     egui::{
-        self, Align, Button, CentralPanel, Color32, Context, DragValue, Frame, Grid, Id, Image,
-        Layout, Modal, Panel, ProgressBar, ScrollArea, Slider, TextEdit, TextureHandle,
-        TextureOptions, Ui, Vec2, ViewportCommand,
+        self, Align, Button, CentralPanel, Color32, Context, DragValue, Frame, Grid, Hyperlink, Id,
+        Image, Layout, Modal, Panel, ProgressBar, ScrollArea, Sides, Slider, TextEdit,
+        TextureHandle, TextureOptions, Ui, Vec2, ViewportCommand,
     },
 };
 use web_time::Instant;
@@ -311,7 +311,7 @@ impl App {
         // A fixed height: a centered layout would otherwise claim the whole window.
         let size = Vec2::new(ui.available_width(), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-            if platform::CAN_CLOSE && ui.button("Close").clicked() {
+            if platform::OWN_WINDOW && ui.button("Close").clicked() {
                 ui.ctx().send_viewport_cmd(ViewportCommand::Close);
             }
             let target = self.target().filter(|_| !self.busy);
@@ -357,10 +357,18 @@ impl eframe::App for App {
             ui.add_space(6.0);
             self.actions(ui);
             let slow = |start: Instant| start.elapsed() >= NOTICEABLE;
-            if self.rendering.is_some_and(slow) {
-                ui.label("Calculating …");
+            let status = if self.rendering.is_some_and(slow) {
+                "Calculating …"
             } else {
-                ui.label(&self.status);
+                &self.status
+            };
+            if platform::OWN_WINDOW {
+                ui.label(status);
+            } else {
+                Sides::new()
+                    .height(0.0)
+                    .shrink_left()
+                    .show(ui, |ui| ui.label(status), version);
             }
             ui.add_space(2.0);
         });
@@ -396,6 +404,17 @@ impl eframe::App for App {
     fn persist_egui_memory(&self) -> bool {
         false
     }
+}
+
+/// Leads to the release with its changes and the desktop programs.
+fn version(ui: &mut Ui) {
+    const RELEASE: &str = concat!(
+        env!("CARGO_PKG_REPOSITORY"),
+        "/releases/tag/v",
+        env!("CARGO_PKG_VERSION")
+    );
+    let link = Hyperlink::from_label_and_url(concat!("v", env!("CARGO_PKG_VERSION")), RELEASE);
+    ui.add(link.open_in_new_tab(true));
 }
 
 fn duration(minutes: f64) -> String {
