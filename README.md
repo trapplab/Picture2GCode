@@ -1,8 +1,11 @@
 # Picture2GCode
 A simple graphical program that converts pictures to G-code for engraving them with a laser plotter. The G-code is made for grbl 1.1 or later in laser mode.
 
+## Use it in the browser
+Open [trapplab.github.io/Picture2GCode](https://trapplab.github.io/Picture2GCode/). There is nothing to install, and your pictures stay on your computer.
+
 ## Download
-Ready-made programs for Windows and Linux (64-bit) are under [Releases](https://github.com/trapplab/Picture2GCode/releases/latest). Unpack the archive and start `picture2gcode`. No installation is needed.
+For very large engravings, the desktop program is faster. Ready-made programs for Windows and Linux (64-bit) are under [Releases](https://github.com/trapplab/Picture2GCode/releases/latest). Unpack the archive and start `picture2gcode`. No installation is needed.
 
 ## Tutorial
 
@@ -21,12 +24,12 @@ Choose a picture (JPG or PNG) with **Browse** and adjust the settings. The lower
 
 Light blue lines are moves with the laser off. The line at the bottom shows the size and roughly how long the engraving takes. The real time is longer, because the machine also has to speed up and slow down.
 
-**Save G-code** writes the `.ngc` file to the folder of the picture. If the file already exists, the program asks before replacing it.
+**Save G-code** writes the `.ngc` file to the folder of the picture. If the file already exists, the program asks before replacing it. In the browser, the file is downloaded instead.
 
 First result:
 ![Engraved picture](/pictures/Result.jpg)
 
 ## Build it yourself
-With [Rust](https://rustup.rs) installed: `cargo build --release`. The program is then in `target/release`.
+With [Rust](https://rustup.rs) installed: `cargo build --release`. The program is then in `target/release`. `web/build.sh` builds the website.
 
 The earlier Python version is in the branch [`python-legacy`](https://github.com/trapplab/Picture2GCode/tree/python-legacy).

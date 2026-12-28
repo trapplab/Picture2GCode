@@ -17,11 +17,9 @@ pub struct Settings {
     pub dithering: bool,
     /// Engraves the light areas, for materials that turn lighter.
     pub invert: bool,
-    /// -100 to 100. Belongs to one picture, so it is not remembered.
-    #[serde(skip)]
+    /// -100 to 100.
     pub brightness: i32,
-    /// -100 to 100. Belongs to one picture, so it is not remembered.
-    #[serde(skip)]
+    /// -100 to 100.
     pub contrast: i32,
     /// Laser power in percent of `max_power`.
     pub intensity: MinMax,

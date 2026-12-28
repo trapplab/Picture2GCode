@@ -27,8 +27,7 @@ fn wait_for(harness: &mut Harness<'_, App>, text: &str) {
 
 fn window(picture: &Path) -> Harness<'static, App> {
     let mut harness = Harness::new_eframe(|cc| App::new(cc));
-    let ctx = harness.ctx.clone();
-    harness.state_mut().open(&ctx, picture.to_owned());
+    harness.state_mut().open(picture.to_owned());
     harness
 }
 

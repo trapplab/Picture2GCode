@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Converts pictures to G-code for engraving them with a laser plotter. Runs in the browser, your pictures stay on your computer.">
+  <title>Picture2GCode VERSION</title>
+  <link rel="icon" href="data:,">
+  <link rel="modulepreload" href="VERSION/picture2gcode.js">
+  <style>
+    :root { color-scheme: light dark; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #message { position: absolute; inset: 0; display: grid; place-content: center; padding: 2em; font: 16px system-ui, sans-serif; text-align: center; }
+    #message[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="window"></canvas>
+  <div id="message">Loading …<noscript>Picture2GCode needs JavaScript.</noscript></div>
+  <script type="module">
+    const message = document.getElementById("message");
+    try {
+      const { default: init, start } = await import("./VERSION/picture2gcode.js");
+      await init();
+      await start(document.getElementById("window"), new URL("VERSION/worker.js", location.href).href);
+      message.hidden = true;
+    } catch (error) {
+      console.error(error);
+      message.textContent = "Picture2GCode could not start. It needs a current browser with WebGL. Reloading the page may help.";
+    }
+  </script>
+</body>
+</html>

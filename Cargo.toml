@@ -1,6 +1,6 @@
 [package]
 name = "picture2gcode"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Converts pictures to G-code for laser engraving"
@@ -10,11 +10,40 @@ repository = "https://github.com/trapplab/Picture2GCode"
 
 [dependencies]
 anyhow = "1"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-eframe = { version = "0.38.1", features = ["persistence"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
-rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+web-time = "1.1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eframe = { version = "0.38.1", features = ["persistence"] }
+rfd = "0.18"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "persistence"] }
+js-sys = "0.3"
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "Blob",
+    "BlobPropertyBag",
+    "DedicatedWorkerGlobalScope",
+    "Document",
+    "File",
+    "FileList",
+    "FileReaderSync",
+    "HtmlAnchorElement",
+    "HtmlCanvasElement",
+    "HtmlInputElement",
+    "MessageEvent",
+    "Url",
+    "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
+] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["eframe"] }

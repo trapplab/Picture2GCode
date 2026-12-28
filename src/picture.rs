@@ -1,4 +1,8 @@
-use std::path::Path;
+use std::{
+    fs::File,
+    io::{BufRead, BufReader, Seek},
+    path::Path,
+};
 
 use anyhow::{Context as _, Result};
 use image::{DynamicImage, GrayImage, ImageDecoder as _, ImageReader, Luma};
@@ -40,9 +44,16 @@ impl Picture {
 
 /// Reads a JPG or PNG file, turned upright as the camera recorded it.
 pub fn read(path: &Path) -> Result<DynamicImage> {
-    let reader = ImageReader::open(path)
-        .and_then(ImageReader::with_guessed_format)
-        .with_context(|| format!("Cannot read {}", path.display()))?;
+    let name = path.display().to_string();
+    let file = File::open(path).with_context(|| format!("Cannot read {name}"))?;
+    decode(BufReader::new(file), &name)
+}
+
+/// Like [`read`], for the content of a file. `name` is used in error messages.
+pub fn decode(content: impl BufRead + Seek, name: &str) -> Result<DynamicImage> {
+    let reader = ImageReader::new(content)
+        .with_guessed_format()
+        .with_context(|| format!("Cannot read {name}"))?;
     let decode = || {
         let mut decoder = reader.into_decoder()?;
         let orientation = decoder.orientation()?;
@@ -50,5 +61,5 @@ pub fn read(path: &Path) -> Result<DynamicImage> {
         image.apply_orientation(orientation);
         image::ImageResult::Ok(image)
     };
-    decode().with_context(|| format!("{} is not a readable picture", path.display()))
+    decode().with_context(|| format!("{name} is not a readable picture"))
 }
