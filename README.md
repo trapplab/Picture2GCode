@@ -4,6 +4,8 @@ A simple graphical program that converts pictures to G-code for engraving them w
 ## Use it in the browser
 Open [trapplab.github.io/Picture2GCode](https://trapplab.github.io/Picture2GCode/). There is nothing to install, and your pictures stay on your device. It also works on phones and tablets.
 
+<img src="/pictures/Phone.png" alt="Picture2GCode on a phone" width="300">
+
 ## Download
 For very large engravings, the desktop program is faster. Ready-made programs for Windows and Linux (64-bit) are under [Releases](https://github.com/trapplab/Picture2GCode/releases/latest). Unpack the archive and start `picture2gcode`. No installation is needed.
 
